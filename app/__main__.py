@@ -17,13 +17,13 @@ log = logging.getLogger("poly-ai")
 
 
 def format_alert(s: dict) -> str:
-    return (f"POLYMARKET AI | {s['action']}\\n{s['market']}\\n"
-            f"Outcome: {s['outcome']} | Current: {s['price']:.3f}\\n"
-            f"Entry: {s['entry']:.3f} | Stop: {s['stop']:.3f}\\n"
-            f"Targets: {s['target1']:.3f} / {s['target2']:.3f}\\n"
-            f"Heuristic score: {s['confidence']:.0f}/100 (not win probability)\\n"
-            f"RSI: {s['rsi']} | Spread: {s['spread']:.3f} | Book imbalance: {s['imbalance']:+.2f}\\n"
-            f"Why: {'; '.join(s['reasons'])}\\nManual decision only; verify live book before acting.")
+    return (f"POLYMARKET AI | {s['action']}\n{s['market']}\n"
+            f"Outcome: {s['outcome']} | Current: {s['price']:.3f}\n"
+            f"Entry: {s['entry']:.3f} | Stop: {s['stop']:.3f}\n"
+            f"Targets: {s['target1']:.3f} / {s['target2']:.3f}\n"
+            f"Heuristic score: {s['confidence']:.0f}/100 (not win probability)\n"
+            f"RSI: {s['rsi']} | Spread: {s['spread']:.3f} | Book imbalance: {s['imbalance']:+.2f}\n"
+            f"Why: {'; '.join(s['reasons'])}\nManual decision only; verify live book before acting.")
 
 
 async def scan(client: PolymarketClient) -> None:
@@ -59,14 +59,14 @@ async def scan(client: PolymarketClient) -> None:
     alerts.sort(key=lambda x: x["confidence"], reverse=True)
     for signal in alerts[:15]:
         message = format_alert(signal)
-        log.info("\\n%s", message)
+        log.info("\n%s", message)
         try:
             await send_telegram(message)
         except Exception as exc:
             log.warning("Telegram notification failed: %s", exc)
         Path("data").mkdir(exist_ok=True)
         with Path("data/signals.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(signal, ensure_ascii=False) + "\\n")
+            f.write(json.dumps(signal, ensure_ascii=False) + "\n")
     if not alerts:
         log.info("No qualifying directional signals. WAIT is a valid result.")
 
