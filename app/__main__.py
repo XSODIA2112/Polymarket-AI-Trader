@@ -48,15 +48,22 @@ def append_signal(signal: dict, journal_path: Path = Path("data/signals.jsonl"))
 
 
 async def scan(client: PolymarketClient) -> None:
-    max_markets = int(os.getenv("MAX_MARKETS_PER_SCAN", "60"))
+    max_markets = max(1, int(os.getenv("MAX_MARKETS_PER_SCAN", "60")))
     min_liquidity = float(os.getenv("MIN_LIQUIDITY_USD", "1000"))
     min_volume = float(os.getenv("MIN_VOLUME_24H_USD", "500"))
     min_confidence = float(os.getenv("MIN_CONFIDENCE", "68"))
     max_spread = float(os.getenv("MAX_SPREAD", "0.06"))
     interval = os.getenv("HISTORY_INTERVAL", "1d")
-    fidelity = int(os.getenv("HISTORY_FIDELITY_MINUTES", "5"))
-    markets = await client.active_markets(max_markets)
-    log.info("Fetched %d active markets", len(markets))
+    fidelity = max(1, int(os.getenv("HISTORY_FIDELITY_MINUTES", "5")))
+    tag_ids = [value.strip() for value in os.getenv("MARKET_TAG_IDS", "").split(",") if value.strip()]
+    sort_orders = [
+        value.strip()
+        for value in os.getenv("MARKET_SORT_ORDERS", "volume24hr,liquidity").split(",")
+        if value.strip()
+    ]
+
+    markets = await client.active_markets(max_markets, tag_ids=tag_ids, sort_orders=sort_orders)
+    log.info("Fetched %d active markets across %d configured tag filters", len(markets), len(tag_ids) or 1)
     alerts = []
 
     for market in markets:
@@ -90,7 +97,7 @@ async def scan(client: PolymarketClient) -> None:
                 if signal and signal["action"] != "WAIT":
                     alerts.append(signal)
             except Exception as exc:
-                log.debug("Skip token %s: %s", token_id[:10], exc)
+                log.warning("Skipping token %s after data/API error: %s", token_id[:10], exc)
         await asyncio.sleep(0.08)
 
     alerts.sort(key=lambda item: item["confidence"], reverse=True)
@@ -111,7 +118,10 @@ async def scan(client: PolymarketClient) -> None:
 
 
 async def main() -> None:
-    client = PolymarketClient()
+    client = PolymarketClient(
+        min_request_interval=float(os.getenv("API_MIN_REQUEST_INTERVAL_SECONDS", "0.10")),
+        max_retries=max(0, int(os.getenv("API_MAX_RETRIES", "3"))),
+    )
     delay = max(30, int(os.getenv("SCAN_INTERVAL_SECONDS", "90")))
     try:
         while True:
