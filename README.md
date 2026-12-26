@@ -5,9 +5,12 @@ A **read-only** market scanner that discovers active Polymarket markets, reads p
 > Research software, not financial advice. Signals are experimental estimates, not guarantees. Prediction-market prices can move quickly and liquidity can disappear.
 
 ## Features
-- Scans a configurable batch of active markets across categories using Gamma pagination.
+- Discovers active markets through Gamma pagination, combining volume- and liquidity-ranked results with deduplication.
+- Optional category/tag filtering through Gamma tag IDs.
 - Filters by minimum liquidity and 24h volume.
 - Reads YES/NO token price history and public order books from CLOB.
+- Validates historical price points and rejects malformed API response shapes.
+- Applies shared request pacing, bounded retries, exponential backoff, and Retry-After handling for transient API failures.
 - Calculates EMA, RSI, MACD, momentum, spread and order-book imbalance.
 - Emits BUY YES / BUY NO / WAIT with entry zone, invalidation level, targets and reasons.
 - Optional Telegram notifications; no trading credentials required.
@@ -31,7 +34,11 @@ The first run scans a limited batch. Tune thresholds in `.env`. Start with Teleg
 ## Configuration
 See `.env.example`. Important controls:
 - `SCAN_INTERVAL_SECONDS`: delay between scans.
-- `MAX_MARKETS_PER_SCAN`: market cap per cycle.
+- `MAX_MARKETS_PER_SCAN`: maximum unique markets collected per cycle.
+- `MARKET_SORT_ORDERS`: comma-separated Gamma sort fields; supported values are `volume24hr` and `liquidity`.
+- `MARKET_TAG_IDS`: optional comma-separated Gamma tag IDs for category-focused discovery. Blank means no tag filter.
+- `API_MIN_REQUEST_INTERVAL_SECONDS`: minimum spacing between outgoing public API requests.
+- `API_MAX_RETRIES`: retry count for transient network errors and HTTP 429/5xx responses.
 - `MIN_LIQUIDITY_USD`, `MIN_VOLUME_24H_USD`: market-quality filters.
 - `MIN_CONFIDENCE`: minimum heuristic score to emit a directional alert.
 - `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`: optional notifications.
@@ -44,7 +51,7 @@ The score combines trend/momentum (EMA, RSI, MACD) with spread and visible book 
 - CLOB book/price history: `https://clob.polymarket.com/book`, `/prices-history`
 - Market WebSocket docs: https://docs.polymarket.com/
 
-This starter polls public REST endpoints (default every 90 seconds) for broad discovery and book/history snapshots; this is near-real-time polling, not a WebSocket tick stream. Per-token WebSocket streaming and robust historical backtesting are planned follow-up work. Respect API rate limits.
+The scanner polls public REST endpoints (default every 90 seconds) for market discovery and book/history snapshots; this is polling, not a WebSocket tick stream. Request pacing and bounded retries reduce request bursts but do not guarantee immunity from provider throttling. Tune the request interval conservatively and respect Polymarket's current API policies. Category coverage depends on the tag IDs configured; no tag list is assumed by default.
 
 ## Safety
 - No wallet integration, signing, order placement, or automatic selling.
