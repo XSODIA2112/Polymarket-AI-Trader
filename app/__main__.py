@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+from .polymarket import PolymarketClient
+from .signals import analyze
+from .notify import send_telegram
+from .indicators import safe_float
+
+load_dotenv()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("poly-ai")
+
+
+def format_alert(s: dict) -> str:
+    return (f"POLYMARKET AI | {s['action']}\\n{s['market']}\\n"
+            f"Outcome: {s['outcome']} | Current: {s['price']:.3f}\\n"
+            f"Entry: {s['entry']:.3f} | Stop: {s['stop']:.3f}\\n"
+            f"Targets: {s['target1']:.3f} / {s['target2']:.3f}\\n"
+            f"Heuristic score: {s['confidence']:.0f}/100 (not win probability)\\n"
+            f"RSI: {s['rsi']} | Spread: {s['spread']:.3f} | Book imbalance: {s['imbalance']:+.2f}\\n"
+            f"Why: {'; '.join(s['reasons'])}\\nManual decision only; verify live book before acting.")
+
+
+async def scan(client: PolymarketClient) -> None:
+    max_markets = int(os.getenv("MAX_MARKETS_PER_SCAN", "60"))
+    min_liquidity = float(os.getenv("MIN_LIQUIDITY_USD", "1000"))
+    min_volume = float(os.getenv("MIN_VOLUME_24H_USD", "500"))
+    min_confidence = float(os.getenv("MIN_CONFIDENCE", "68"))
+    max_spread = float(os.getenv("MAX_SPREAD", "0.06"))
+    interval = os.getenv("HISTORY_INTERVAL", "1d")
+    fidelity = int(os.getenv("HISTORY_FIDELITY_MINUTES", "5"))
+    markets = await client.active_markets(max_markets)
+    log.info("Fetched %d active markets", len(markets))
+    alerts = []
+    for market in markets:
+        if safe_float(market.get("liquidity")) < min_liquidity or safe_float(market.get("volume24hr", market.get("volume24h"))) < min_volume:
+            continue
+        tokens = PolymarketClient.token_ids(market)
+        outcomes = market.get("outcomes", ["Yes", "No"])
+        if isinstance(outcomes, str):
+            try: outcomes = json.loads(outcomes)
+            except json.JSONDecodeError: outcomes = ["Yes", "No"]
+        for index, token_id in enumerate(tokens[:2]):
+            outcome = str(outcomes[index]) if isinstance(outcomes, list) and index < len(outcomes) else ("Yes" if index == 0 else "No")
+            try:
+                prices, book = await asyncio.gather(client.history(token_id, interval, fidelity), client.book(token_id))
+                signal = analyze(market, token_id, outcome, prices, book, min_confidence, max_spread)
+                if signal and signal["action"] != "WAIT":
+                    alerts.append(signal)
+            except Exception as exc:
+                log.debug("Skip token %s: %s", token_id[:10], exc)
+        await asyncio.sleep(0.08)
+
+    alerts.sort(key=lambda x: x["confidence"], reverse=True)
+    for signal in alerts[:15]:
+        message = format_alert(signal)
+        log.info("\\n%s", message)
+        try:
+            await send_telegram(message)
+        except Exception as exc:
+            log.warning("Telegram notification failed: %s", exc)
+        Path("data").mkdir(exist_ok=True)
+        with Path("data/signals.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(signal, ensure_ascii=False) + "\\n")
+    if not alerts:
+        log.info("No qualifying directional signals. WAIT is a valid result.")
+
+
+async def main() -> None:
+    client = PolymarketClient()
+    delay = max(30, int(os.getenv("SCAN_INTERVAL_SECONDS", "90")))
+    try:
+        while True:
+            try:
+                await scan(client)
+            except Exception:
+                log.exception("Scan failed; will retry next cycle")
+            await asyncio.sleep(delay)
+    finally:
+        await client.close()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        log.info("Scanner stopped")
