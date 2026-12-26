@@ -17,13 +17,26 @@ log = logging.getLogger("poly-ai")
 
 
 def format_alert(s: dict) -> str:
-    return (f"POLYMARKET AI | {s['action']}\n{s['market']}\n"
-            f"Outcome: {s['outcome']} | Current: {s['price']:.3f}\n"
-            f"Entry: {s['entry']:.3f} | Stop: {s['stop']:.3f}\n"
-            f"Targets: {s['target1']:.3f} / {s['target2']:.3f}\n"
-            f"Heuristic score: {s['confidence']:.0f}/100 (not win probability)\n"
-            f"RSI: {s['rsi']} | Spread: {s['spread']:.3f} | Book imbalance: {s['imbalance']:+.2f}\n"
-            f"Why: {'; '.join(s['reasons'])}\nManual decision only; verify live book before acting.")
+    lines = [
+        f"POLYMARKET AI | {s['action']}",
+        s["market"],
+        f"Outcome: {s['outcome']} | Current: {s['price']:.3f}",
+    ]
+    if s["action"].startswith("BUY"):
+        lines.extend([
+            f"Buy entry (ask): {s['entry']:.3f}",
+            f"Invalidation: {s['stop']:.3f}",
+            f"Targets: {s['target1']:.3f} / {s['target2']:.3f}",
+        ])
+    elif s["action"].startswith("EXIT"):
+        lines.append(f"Manual exit reference (bid): {s['exit_price']:.3f}")
+    lines.extend([
+        f"Heuristic score: {s['confidence']:.0f}/100 (not win probability)",
+        f"RSI: {s['rsi']} | Spread: {s['spread']:.3f} | Book imbalance: {s['imbalance']:+.2f}",
+        f"Why: {'; '.join(s['reasons'])}",
+        "Manual decision only; verify live book before acting.",
+    ])
+    return "\\n".join(lines)
 
 
 async def scan(client: PolymarketClient) -> None:
