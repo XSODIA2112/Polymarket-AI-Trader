@@ -4,7 +4,7 @@ from math import isfinite
 
 
 def ema(values: list[float], period: int) -> float | None:
-    if len(values) < period:
+    if period <= 0 or len(values) < period:
         return None
     alpha = 2.0 / (period + 1)
     result = sum(values[:period]) / period
@@ -14,7 +14,7 @@ def ema(values: list[float], period: int) -> float | None:
 
 
 def rsi(values: list[float], period: int = 14) -> float | None:
-    if len(values) <= period:
+    if period <= 0 or len(values) <= period:
         return None
     gains, losses = [], []
     for previous, current in zip(values[:-1], values[1:]):
@@ -42,7 +42,11 @@ def macd_histogram(values: list[float]) -> float | None:
     if len(macd) < 9:
         return None
     signal = ema(macd, 9)
-    return macd[-1] - signal if signal is not None else None
+    if signal is None:
+        return None
+    histogram = macd[-1] - signal
+    # Suppress tiny floating-point residue (e.g. a perfectly linear price series).
+    return 0.0 if abs(histogram) < 1e-12 else histogram
 
 
 def safe_float(value: object, default: float = 0.0) -> float:
