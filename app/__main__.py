@@ -36,7 +36,7 @@ def format_alert(s: dict) -> str:
         f"Why: {'; '.join(s['reasons'])}",
         "Manual decision only; verify live book before acting.",
     ])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 async def scan(client: PolymarketClient) -> None:
