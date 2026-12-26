@@ -45,10 +45,11 @@ def analyze(market: dict[str, Any], token_id: str, outcome: str, prices: list[fl
 
     recent_low = min(prices[-12:])
     recent_high = max(prices[-12:])
-    entry = ask
-    risk = max(entry - recent_low, 0.015)
-    stop = max(0.01, entry - risk)
-    target1 = min(0.99, entry + risk * 1.5)
-    target2 = min(0.99, entry + risk * 2.0)
+    is_buy = action.startswith("BUY")
+    reference = ask if is_buy else bid
+    risk = max(reference - recent_low if is_buy else recent_high - reference, 0.015)
+    stop = max(0.01, reference - risk) if is_buy else min(0.99, reference + risk)
+    target1 = min(0.99, reference + risk * 1.5) if is_buy else None
+    target2 = min(0.99, reference + risk * 2.0) if is_buy else None
     reasons = [f"EMA9 {'above' if trend > 0 else 'below'} EMA21", f"MACD histogram {'positive' if macd > 0 else 'negative'}", f"RSI {strength:.1f}", f"Top-5 book imbalance {imbalance:+.2f}", f"Spread {spread:.3f}"]
-    return {"market": market.get("question", "Untitled market"), "slug": market.get("slug", ""), "token_id": token_id, "outcome": outcome, "action": action, "confidence": round(confidence, 1), "price": round(current, 4), "entry": round(entry, 4), "stop": round(stop, 4), "target1": round(target1, 4), "target2": round(target2, 4), "spread": round(spread, 4), "imbalance": round(imbalance, 3), "rsi": round(strength, 1), "reasons": reasons}
+    return {"market": market.get("question", "Untitled market"), "slug": market.get("slug", ""), "token_id": token_id, "outcome": outcome, "action": action, "confidence": round(confidence, 1), "price": round(current, 4), "entry": round(ask, 4) if is_buy else None, "exit_price": round(bid, 4) if action.startswith("EXIT") else None, "stop": round(stop, 4), "target1": round(target1, 4) if target1 is not None else None, "target2": round(target2, 4) if target2 is not None else None, "spread": round(spread, 4), "imbalance": round(imbalance, 3), "rsi": round(strength, 1), "reasons": reasons}
