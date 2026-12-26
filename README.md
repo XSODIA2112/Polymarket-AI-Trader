@@ -5,7 +5,7 @@ A **read-only** market scanner that discovers active Polymarket markets, reads p
 > Research software, not financial advice. Signals are experimental estimates, not guarantees. Prediction-market prices can move quickly and liquidity can disappear.
 
 ## Features
-- Scans active markets across categories using Gamma pagination.
+- Scans a configurable batch of active markets across categories using Gamma pagination.
 - Filters by minimum liquidity and 24h volume.
 - Reads YES/NO token price history and public order books from CLOB.
 - Calculates EMA, RSI, MACD, momentum, spread and order-book imbalance.
@@ -23,6 +23,8 @@ pip install -r requirements.txt
 cp .env.example .env             # optional: add Telegram bot token/chat id
 python -m app
 ```
+
+Run the local unit tests with `python -m unittest discover -s tests -v`.
 
 The first run scans a limited batch. Tune thresholds in `.env`. Start with Telegram disabled and review console signals before relying on alerts.
 
@@ -42,7 +44,7 @@ The score combines trend/momentum (EMA, RSI, MACD) with spread and visible book 
 - CLOB book/price history: `https://clob.polymarket.com/book`, `/prices-history`
 - Market WebSocket docs: https://docs.polymarket.com/
 
-This starter polls public REST endpoints for broad discovery and book/history snapshots. A later iteration can add per-token WebSocket subscriptions and robust backtesting. Respect API rate limits.
+This starter polls public REST endpoints (default every 90 seconds) for broad discovery and book/history snapshots; this is near-real-time polling, not a WebSocket tick stream. Per-token WebSocket streaming and robust historical backtesting are planned follow-up work. Respect API rate limits.
 
 ## Safety
 - No wallet integration, signing, order placement, or automatic selling.
